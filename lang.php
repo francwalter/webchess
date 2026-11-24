@@ -21,13 +21,47 @@
 $GETTEXT_SUPPORT = false;
 
 if (!function_exists('getGuiLanguage')) {
-	function getGuiLanguage()
-	{
-		if (isset($_SESSION) && isset($_SESSION['pref_language']) && $_SESSION['pref_language'] == 'de')
-			return 'de';
+    function getGuiLanguage()
+    {
+        $sessionLanguage = $_SESSION['pref_language'] ?? null;
+        if (in_array($sessionLanguage, ['de', 'en'], true))
+            return $sessionLanguage;
 
-		return 'en';
-	}
+        $acceptedLanguages = [];
+        $header = $_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? '';
+
+        foreach (explode(',', $header) as $position => $languageRange) {
+            $parts = explode(';', trim($languageRange), 2);
+            $language = strtolower(trim($parts[0]));
+            $quality = 1.0;
+
+            if (isset($parts[1]) && preg_match('/^\s*q=(0(?:\.\d{1,3})?|1(?:\.0{1,3})?)\s*$/i', $parts[1], $matches))
+                $quality = (float)$matches[1];
+            elseif (isset($parts[1]))
+                continue;
+
+            if ($quality > 0 && preg_match('/^[a-z]{1,8}(?:-[a-z0-9]{1,8})*$/', $language)) {
+                $acceptedLanguages[] = [
+                    'language' => $language,
+                    'quality' => $quality,
+                    'position' => $position,
+                ];
+            }
+        }
+
+        usort($acceptedLanguages, static function ($a, $b) {
+            return ($b['quality'] <=> $a['quality'])
+                ?: ($a['position'] <=> $b['position']);
+        });
+
+        foreach ($acceptedLanguages as $acceptedLanguage) {
+            $primaryLanguage = explode('-', $acceptedLanguage['language'], 2)[0];
+            if (in_array($primaryLanguage, ['de', 'en'], true))
+                return $primaryLanguage;
+        }
+
+        return 'en';
+    }
 }
 
 /* optional array-based translations for future use */
