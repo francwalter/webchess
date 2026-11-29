@@ -877,8 +877,19 @@
                         // ToDo: Mail checkmate notification to opponent
 
 		$tmpMessage = null;
-		$stmtGameStatus = mysqli_prepare($dbh, "SELECT gameMessage, messageFrom FROM " . $CFG_TABLE['games'] . " WHERE gameID = ?");
-		if ($stmtGameStatus)
+        $stmtGameStatus = mysqli_prepare(
+            $dbh,
+            "SELECT g.gameMessage, g.messageFrom,
+                    CASE g.messageFrom
+                        WHEN 'white' THEN pw.nick
+                        WHEN 'black' THEN pb.nick
+                    END AS messageFromNick
+                    FROM " . $CFG_TABLE['games'] . " g
+                    LEFT JOIN " . $CFG_TABLE['players'] . " pw ON pw.playerID = g.whitePlayer
+                    LEFT JOIN " . $CFG_TABLE['players'] . " pb ON pb.playerID = g.blackPlayer
+                    WHERE g.gameID = ?"
+        );
+        if ($stmtGameStatus)
 		{
 			mysqli_stmt_bind_param($stmtGameStatus, "i", $gameId);
 			mysqli_stmt_execute($stmtGameStatus);
@@ -889,6 +900,11 @@
 
 		if (!$tmpMessage)
 			return;
+        $messageFromName = (string)($tmpMessage['messageFromNick'] ?? '');
+        if ($messageFromName === '')
+            $messageFromName = (string)$tmpMessage['messageFrom'];
+
+        $messageFromName = htmlspecialchars($messageFromName, ENT_QUOTES, 'UTF-8');
 
 		if ($tmpMessage['gameMessage'] == "draw")
 		{
@@ -898,13 +914,13 @@
 
 		if ($tmpMessage['gameMessage'] == "playerResigned")
 		{
-			$statusMessage .= sprintf(webchessTranslate('%s has resigned the game'), $tmpMessage['messageFrom']);
+			$statusMessage .= sprintf(webchessTranslate('%s has resigned the game'), $messageFromName);
 			$isGameOver = true;
 		}
 
 		if ($tmpMessage['gameMessage'] == "checkMate")
 		{
-			$statusMessage .= sprintf(webchessTranslate('Checkmate! %s has won the game'), $tmpMessage['messageFrom']);
+			$statusMessage .= sprintf(webchessTranslate('Checkmate! %s has won the game'), $messageFromName);
 			$isGameOver = true;
 			$isCheckMate = true;
 		}
